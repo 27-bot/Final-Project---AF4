@@ -1,0 +1,614 @@
+---
+title: "From Trash to Energy: Can Our Garbage Be Useful?"
+author: "Feier Yang, Sophie Jung, Xiwen Zhang"
+date: today
+format: 
+  dashboard: 
+    theme: cosmo
+    scrolling: true
+    embed-resources: true
+editor: 
+  markdown: 
+    wrap: sentence
+---
+
+```{r}
+#| output: false
+# loading libraries
+library(tidyverse)
+library(ggplot2)
+library(ggrepel)
+```
+
+```{r}
+# the original EPA dataset
+epa_original <- read_csv("epa_original.csv")
+```
+
+```{r}
+# the original EIA dataset (The first row of the dataset is deleted, as it is about dataset release time, which is unnecessary for our research.)
+eia_original <- read_csv("eia_original.csv")
+```
+
+# Overview {orientation="columns"}
+
+## Column {width="65%"}
+
+### Project Overview and Research Questions
+
+Every day, people throw away huge amounts of waste, and much of it ends up in landfills.
+As the waste breaks down, landfills produce landfill gas, which is about half methane, a powerful greenhouse gas.
+Instead of letting this gas escape, some landfills capture it and use it to make electricity, heat, or renewable natural gas.
+You can read more about how landfill gas forms and is used in the Wisconsin Department of Natural[Wisconsin Department of Natural Resources](https://dnr.wisconsin.gov/topic/Landfills/Emissions.html).
+Our project explores how widely this idea is used across the United States by asking three big-picture questions:
+
+1.  **Is there an association between the number of landfill gas energy projects and total electricity generation across U.S. states?**
+
+2.  **Which U.S. states have the highest and lowest numbers of landfill gas energy projects in 2024?**
+
+3.  **Do different U.S. regions vary in the number of landfill gas energy projects in 2024?**
+
+### Data and Why This Question Matters
+
+To answer these questions, we joined two public datasets.
+The first is the EPA's [Landfill Gas Energy Project Data](https://www.epa.gov/lmop/landfill-gas-energy-project-data), which lists landfill gas energy projects across the United States.
+The second is the EIA's [Historical State Electricity Data](https://www.eia.gov/electricity/data/state/), which reports how much electricity each state generates.
+We count the projects in each state and compare those counts with each state's total electricity generation in 2024.
+
+We think this question is interesting and important because landfill gas energy turns a waste problem and a climate problem (methane emissions) into a possible energy resource.
+Knowing where these projects are located, and whether they appear more often in states that generate more electricity, helps us understand where waste-to-energy is already used and where there may be room to grow.
+
+### Ethical Questions and Limitations
+
+Our data are state-level and contain no personal information, so privacy is not a major concern.
+However, both datasets have limitations.
+The EPA data may not include every project (it has no records for Hawaii or Wyoming) and mixes electricity, direct-use, and renewable natural gas projects.
+The EIA data measure total electricity from all sources, not just landfill gas.
+Because of this, our results describe associations, not causes, and people should interpret them with care.
+More detail is on the Data Preparation page.
+
+## Column {width="35%"}
+
+### Landfill Gas Energy (Image)
+
+![A landfill gas collection facility in the Bay Area](landfill_image.jpg){width="90%"}
+
+# Data Context
+
+## Row
+
+### Dataset 1: EPA Landfill Gas Energy Project Data
+
+1.  Our first dataset comes from the U.S.
+    Environmental Protection Agency (EPA), specifically its Landfill Methane Outreach Program (LMOP).
+    The dataset is publicly available on the EPA's official website: [EPA Landfill Gas Energy Project Data](https://www.epa.gov/lmop/landfill-gas-energy-project-data).
+    The EPA developed the LMOP database to track landfill gas (LFG) energy projects across the United States.
+    We can not find an individual data collector through our search, but the information is collected from LMOP partners, reports submitted through the EPA Greenhouse Gas Reporting Program (GHGRP), and other public sources.
+    The EPA is a reliable source because it is a federal government agency responsible for environmental protection and publishes information about landfill gas recovery and energy projects.
+
+2.  This dataset provides information about landfill gas energy projects in different states in the United States in 2024.
+    Each row represents one project (a recording) and includes information such as its location, project ID, operating status, project type, and energy generation capacity.
+    The dataset has 542 recordings and 21 columns, and it covers projects in 49 states and territories (including Puerto Rico) but has no records for Hawaii or Wyoming.
+    A benefit of this sample is that it is an official, project-level list that lets us count projects by state.
+    A shortcoming is that it relies on partner and public reporting, so it may miss some projects, and it mixes project types, so a project count is not the same as electricity produced.
+    This dataset is relevant to our project because we want to investigate whether states with more landfill gas energy projects tend to generate more electricity. For our analysis, we focused on operational landfill gas energy projects and counted distinct project IDs by state. This allowed us to compare the number of operating projects across states rather than counting every project record regardless of its status.
+    We can count the number of projects in each state and compare these numbers with electricity generation data from the EIA.
+
+3.  We plan to join this dataset with our second dataset, which contains state-level electricity generation data from the U.S.
+    Energy Information Administration (EIA).
+    The common feature we will use for the join is state.
+    Both datasets use state abbreviations, so no additional state-name conversion is needed in our cleaned datasets.
+    Before joining, we will group the EPA data by state and count the number of projects in each state.
+    We will then join these project counts with the EIA data using the state column.
+
+4.  Here are some columns (related to our research):
+
+-   State: The state where the landfill gas energy project is located.
+
+-   Parent Project ID: An identifier used to identify a project.
+
+-   Current Project Status: The current status of the project.
+
+-   Project Type Category: The category of the landfill gas energy project, such as electricity, direct use, or renewable natural gas.
+
+```{r}
+glimpse(epa_original)
+```
+
+5.  After examining the original EPA dataset, we identified several missing values and potential data limitations. Total Actual MW Generation has 204 missing values, Total Rated MW Capacity has 40 missing values, and Total LFG Flow to Project (mmscfd) has 59 missing values. The missing generation values are concentrated in non-electricity projects: 91 Direct projects and 109 Renewable Natural Gas projects have no recorded actual electricity generation, compared with only 4 Electricity projects. This suggests that some missing values may be related to project type rather than incorrect reporting, since not all landfill gas projects generate electricity. We also found 180 records with zero-rated MW capacity. These values may reflect projects for which electricity generation capacity is not applicable, particularly Direct and Renewable Natural Gas projects, rather than necessarily indicating data errors. Another limitation is that the dataset includes records from 49 states and territories, including Puerto Rico, but does not contain records for Hawaii or Wyoming. Therefore, the absence of records for these locations should not automatically be interpreted as zero projects. However, some of the most important variables for our analysis, including `State`, `Parent Project ID`, `Current Project Status`, `Project Type Category`, and `Initial Project Start Date`, have no missing values. In addition, all 542 records have unique Parent Project IDs, so we did not identify duplicate project identifiers. Overall, these data quality issues do not necessarily make the EPA source unreliable. The key variables used to identify projects and their locations are complete. However, missing generation and capacity information limits our ability to compare the electricity output of individual projects. For this reason, we use the EPA dataset primarily to count projects by state and acknowledge that missing records and differences in project types may affect our interpretation.
+
+### Dataset 2: EIA Historical State Electricity Generation Data
+
+1.  Our second dataset comes from the U.S.
+    Energy Information Administration (EIA).
+    We downloaded the publicly available dataset from the official data website: [EIA Historical State Electricity Data](https://www.eia.gov/electricity/data/state/).
+    The EIA is a government agency that collects and publishes information about energy use and production in the United States.
+    We downloaded a dataset called "Net Generation by State by Type of Producer by Energy Source" from the EIA Historical State Data website.
+    It includes annual electricity generation data from 1990 to 2025.
+    We could not find information about individual collectors, but the data are based on electricity industry surveys, including Forms EIA-906, EIA-920, and EIA-923.
+    These surveys collect information from electric power plants and other industry respondents about electricity generation and energy sources.
+    The EIA is a reliable source because it is a federal statistical agency that provides publicly available energy information, and since the data come from real-world surveys, they are convincing.
+
+2.  The EIA dataset measures the amount of electricity generated in each state in a specific year, based on the power plant surveys described above.
+    The variable GENERATION records electricity generation in megawatt-hours (MWh).
+    Other variables identify the year, state, type of electricity producer, and energy source.
+    The dataset contains 66,559 recordings (rows) and 5 columns, covering the years 1990 to 2025 for the U.S. states, Washington, D.C., and a national total.
+    A benefit of this sample is that it is an official, consistently collected measure of electricity generation for every state.
+    A shortcoming is that it measures all energy sources together, so it does not isolate landfill gas.
+    This dataset is relevant to our EPA dataset because it provides a measure of electricity generation at the state level.
+    By combining the two datasets, we can explore whether states with more landfill gas energy projects also tend to have higher total electricity generation.
+    For this project, we focus on the year 2024 and total electricity generation.
+    We selected the records for the Total Electric Power Industry and the Total energy source so that the generation measure represents overall electricity generation rather than generation from only one energy source.
+
+3.  We plan to join the EIA dataset with our EPA dataset using the state column.
+    Both cleaned datasets contain state abbreviations, so the state names can be matched directly.
+    Before joining, we will filter the EIA dataset to include only 2024 data, the "Total Electric Power Industry" producer type, and the "Total" energy source category.
+    We will also remove the national total and the District of Columbia because our analysis focuses on the 50 U.S. states.
+
+4.  Here are the column names:
+
+-   YEAR: The year in which electricity generation was recorded.
+
+-   STATE: The state associated with the electricity generation record.
+
+-   TYPE OF PRODUCER: The category of electricity producer.
+
+-   ENERGY SOURCE: The energy source used to generate electricity.
+
+-   GENERATION: The amount of electricity generated, measured in megawatt-hours.
+
+```{r}
+glimpse(eia_original)
+```
+
+5.  Our cleaned EIA dataset does not contain any missing values in its 5 columns. However, the generation values are stored with commas as thousands separators, so they must be converted into numeric values before conducting calculations or visualizations. We also need to remove Washington, D.C., and the U.S. national total because our analysis compares electricity generation across states. Another important consideration is that generation_mwh measures total electricity generation from all energy sources. It does not isolate electricity generated from landfill gas. Our analysis focuses on the relationship between the number of landfill gas energy projects and total state electricity generation, rather than measuring the direct contribution of landfill gas projects to electricity production. This limitation should be considered when interpreting our findings.
+
+# Data Preparation
+
+## Row
+
+### EPA Data Cleaning
+
+To count projects by state, we first kept only the columns we need and renamed them so they are easier to type and read.
+
+```{r}
+epa_selected <- epa_original |>
+  select(
+    State,
+    project_id = `Parent Project ID`,
+    status = `Current Project Status`,
+    project_type = `Project Type Category`
+  )
+```
+
+Next, we removed records with a missing state or project ID because we cannot assign them to a state or count them reliably.
+We also excluded Puerto Rico because our analysis focuses on the 50 U.S. states.
+
+```{r}
+epa_selected <- epa_selected |>
+  filter(
+    !is.na(State),
+    !is.na(project_id),
+     State != "PR"
+  )
+```
+
+Then we grouped the records by state and counted distinct project IDs to get the number of landfill gas energy projects in each state.
+
+```{r}
+epa_selected <- epa_selected |>
+  group_by(State) |>
+  summarise(
+    n_project = n_distinct(project_id)
+  )
+```
+
+### EIA Data Cleaning
+
+The EIA generation values contain commas, so R reads them as text.
+We removed the commas and converted the values to numbers so that we can calculate and plot them, and we renamed the columns for easier use.
+
+```{r}
+eia_selected <- eia_original |>
+   mutate(
+  generation_mwh = as.numeric(
+    gsub(",", "", `GENERATION (Megawatthours)`)
+  )# we wrote this line through search on ChatGPT
+)|>
+  select(
+    year = YEAR,
+    State = STATE,
+    producer_type = `TYPE OF PRODUCER`,
+    energy_source = `ENERGY SOURCE`,
+    generation_mwh
+  )
+```
+
+We filtered the data to 2024, the "Total Electric Power Industry" producer category, and the "Total" energy source, so that each state has one row representing its overall generation.
+
+```{r}
+eia_selected <- eia_selected |>
+ filter(
+    year == 2024,
+    producer_type == "Total Electric Power Industry",
+    energy_source == "Total")
+```
+
+Last, we removed Washington, D.C.
+and the U.S. national total because our analysis compares the 50 states, dropped rows with missing values, and kept only the state and generation columns needed for the join.
+
+```{r}
+eia_selected <- eia_selected |>
+  filter(
+    State != "US-Total",
+    State != "DC"
+  ) |>
+  filter(
+    !is.na(State),
+    !is.na(generation_mwh)
+  )|>
+  select(State, generation_mwh)
+```
+
+## Row
+
+### Joining the Two Datasets
+
+We used "State" (state abbreviation) as the join key and performed an inner join.
+We chose an inner join because our analysis requires both landfill gas project information and electricity generation data for each state, so it keeps only the states with matching records in both datasets.
+
+```{r}
+join_data <- inner_join(
+  epa_selected,
+  eia_selected,
+  join_by(State)
+)
+
+# View the joined dataset
+glimpse(join_data)
+```
+
+After joining, our final dataset contains 48 rows and 3 columns: State, n_project, and generation_mwh.
+The State column identifies each state, generation_mwh represents the total electricity generation in 2024 of each state, and n_project represents the number of distinct landfill gas energy projects recorded in each state.
+Hawaii and Wyoming were excluded because the EPA dataset did not contain corresponding project records for these states.
+Their absence does not necessarily mean that they have zero landfill gas energy projects.
+
+### New Column and Summary
+
+Electricity generation in MWh gives very large numbers, so we converted it to GWh to make the values easier to read and compare across states.
+
+```{r}
+# Convert electricity generation from MWh to GWh
+join_data <- join_data |>
+  mutate(
+    generation_gwh = round(generation_mwh / 1000)
+  )
+glimpse(join_data)
+```
+
+We then calculated the average total electricity generation across the 48 U.S. states in 2024 to understand the typical level of electricity generation among states.
+It uses `na.rm = TRUE` to ignore missing values when calculating the mean.
+
+```{r}
+join_summary <- join_data |>
+  summarise(
+    average_generation_mwh = mean(generation_mwh, na.rm = TRUE)
+  )
+pull(join_summary)
+```
+
+## Row
+
+### Data Documentation and Relevant Variables
+
+Before joining the datasets, we modified both data frames to make them more compatible.
+For the EPA dataset, we selected the relevant variables, including state, project identifier, and project type, and summarized the number of landfill gas energy projects by state.
+For the EIA dataset, we filtered the data to include only the year 2024, the "Total Electric Power Industry" producer category, and the "Total" energy source, removed Washington, D.C.
+and the U.S. national total, and retained the state identifier and total electricity generation in megawatt-hours (MWh).
+We then joined the two datasets with an `inner_join()`.
+
+The final joined dataset contains the following relevant variables:
+
+-   **State:** The two-letter state abbreviation used to identify and match states across the EPA and EIA datasets.
+-   **generation_mwh:** The total amount of electricity generated in each state in 2024, measured in megawatt-hours (MWh).
+-   **n_project:** The number of landfill gas energy projects recorded for each state in the EPA dataset.
+
+For the EPA data, we found an official field description document that explains the original dataset's variables, including State, Parent Project ID, Current Project Status, and Project Type Category.
+Some column names in our cleaned dataset differ from the original field names because we simplified them: our state, project_id, status, and project_type variables correspond to the original State, Parent Project ID, Current Project Status, and Project Type Category fields.
+Official data documentation: [EPA Landfill Gas Energy Project Data](https://www.epa.gov/lmop/landfill-gas-energy-project-data)
+
+For the EIA data, we could not locate a separate, detailed codebook defining every column in our downloaded file.
+Therefore, we used the official Historical State Data website, EIA survey documentation, and the original dataset's column names and values to understand the variables.
+Official data documentation: [EIA Historical State Electricity Data](https://www.eia.gov/electricity/data/state/)
+
+### Potential Biases and Limitations
+
+Our combined dataset has several potential biases because both datasets have limitations.
+The EPA dataset may not include every landfill gas energy project in the United States.
+For example, it does not contain project records for Hawaii and Wyoming.
+Also, Puerto Rico is included in the EPA dataset but is not represented in the 2024 EIA data used in our analysis, creating a difference in geographic coverage.
+In addition, the EPA data include different project types, such as electricity generation, direct use, and renewable natural gas.
+Therefore, counting all projects together may not accurately represent the number of projects that generate electricity.
+The EIA dataset measures total electricity generation from all energy sources, not just landfill gas.
+Another limitation is that a relationship between project counts and total electricity generation does not necessarily mean that more landfill gas projects cause higher electricity generation.
+States with larger populations, more industrial activity, and higher electricity demand may generate more electricity and also produce more waste.
+Since our dataset does not include population, industrial activity, energy demand, or total waste production, we cannot account for these factors in our comparison.
+
+These limitations relate to the eight human rights principles.
+Privacy is less directly relevant because our data are state-level and contain no personal information.
+We support transparency, explainability, and accountability by using official government data and documenting our cleaning and joining processes.
+Safety and security are not directly measured in our datasets, and this is a descriptive data analysis rather than an operational energy system.
+Fairness and non-discrimination require us to acknowledge that states have different resources and infrastructure, and we should consider geographic coverage.
+Human control is important because people must interpret the results rather than accept them without question.
+Professional responsibility requires us to avoid misleading conclusions, while promoting human values means considering the environmental and community impacts of energy decisions.
+
+# Question 1
+
+## Row
+
+### Projects vs. Total Electricity Generation
+
+We created a scatter plot with a linear trend line to explore whether states with more landfill gas energy projects tend to have higher total electricity generation.
+Each blue point is one state and the red line shows the overall trend, and the legend explains both.
+We labeled every state so each point can be identified, and we used `geom_text_repel()` so labels in crowded areas are pushed apart instead of overlapping.
+
+
+
+```{r}
+#| fig-height: 8
+#| fig-width: 9
+ggplot(join_data, aes(x = n_project, y = generation_gwh)) +
+  geom_point(aes(color = "State"), size = 2.5) +
+  geom_smooth(aes(color = "Linear trend line"), method = "lm", se = FALSE) +
+  geom_text_repel(aes(label = State), size = 2.5, color = "black",
+                  max.overlaps = Inf) +
+  scale_color_manual(values = c("State" = "blue", "Linear trend line" = "red")) +
+  scale_y_continuous(labels = scales::comma) +
+  labs(
+    title = "Landfill Gas Projects vs. Total Electricity Generation (2024)",
+    x = "Number of Landfill Gas Energy Projects",
+    y = "Total Electricity Generation (GWh)",
+    color = "Legend"
+  )
+```
+
+## Row
+
+### What the Plot Shows
+
+The trend line slopes upward, so states with more projects tend to generate more electricity, but the relationship is weak.
+Some states, like Texas and California, stand out from the trend, and states with few projects vary widely in generation.
+However, because total electricity generation includes electricity from all energy sources, the graph does not directly measure electricity generated from landfill gas projects, and it does not show that projects cause higher generation.
+
+### Correlation Coefficient
+
+To put a number on how strong the pattern is, we calculated the Pearson correlation coefficient.
+This statistic ranges from -1 to 1 and measures the strength and direction of a straight-line relationship between two variables: values near 0 mean a weak relationship and values near 1 mean a strong positive one.
+We used the Pearson correlation coefficient because a scatterplot alone can show the general pattern, but it does not provide a numerical measurement of the strength and direction of the relationship.
+Although we could describe the pattern visually, calculating the correlation coefficient allows us to quantify the linear association between the two variables.
+
+```{r}
+cor_value <- cor(join_data$n_project, join_data$generation_gwh)
+cor_value
+```
+
+The correlation is about `r round(cor_value, 2)`, which helps us judge how closely project counts and total generation move together.
+
+# Question 2
+
+## Row
+
+### Number of Landfill Gas Energy Projects by State
+
+To answer which states have the highest and lowest numbers of landfill gas energy projects, we made one bar chart that includes all 48 states.
+We sorted the bars so the state with the most projects is at the top and the state with the fewest is at the bottom.
+The color shows each state's total electricity generation, so we can also see whether states with many projects are large generators.
+
+```{r}
+#| fig-height: 9
+#| fig-width: 8
+ggplot(join_data,
+       aes(x = reorder(State, n_project), y = n_project, fill = generation_gwh)) +
+  geom_col() +
+  coord_flip() +
+  scale_fill_continuous(labels = scales::comma) +
+  labs(
+    title = "Landfill Gas Energy Projects by State (2024)",
+    x = "State",
+    y = "Number of Landfill Gas Energy Projects",
+    fill = "Total Generation (GWh)"
+  )
+```
+
+## Row
+
+### Finding the Highest and Lowest States
+
+We used `max()` and `filter()` to find the states with the most projects, and `min()` with `filter()` to find every state tied for the fewest projects.
+We use these results in the text below instead of showing a second chart.
+
+```{r}
+max_projects <- max(join_data$n_project)
+
+highest_states <- join_data |>
+  filter(n_project == max_projects)
+
+min_projects <- min(join_data$n_project)
+
+lowest_states <- join_data |>
+  filter(n_project == min_projects)
+
+highest_states
+
+lowest_states
+```
+
+### What This Tells Us
+
+The states with the most projects are `r paste(highest_states$State[1:3], collapse = ", ")`, while `r nrow(lowest_states)` states are tied for the fewest, with `r min_projects` project(s) each.
+The bars at the bottom of the chart show these lowest states.
+Hawaii and Wyoming are missing from the data, so they are not ranked here even though they may truly have few or no projects.
+
+# Question 3
+
+## Row
+
+### Grouping States into Regions
+
+The datasets do not have a region variable, so we created one with `case_when()`.
+We needed this conditional transformation because each state must be assigned to a different region depending on its abbreviation.
+An alternative without this tool would be to write many separate `if_else()` statements or join a lookup table of states and regions, but `case_when()` lets us see exactly which states belong to each U.S.
+Census Region.
+
+```{r}
+region_data <- join_data |>
+  mutate(
+    region = case_when(
+      State %in% c("CT", "ME", "MA", "NH", "RI", "VT",
+                   "NJ", "NY", "PA") ~ "Northeast",
+
+      State %in% c("IL", "IN", "MI", "OH", "WI", "IA",
+                   "KS", "MN", "MO", "NE", "ND", "SD") ~ "Midwest",
+
+      State %in% c("DE", "FL", "GA", "MD", "NC", "SC",
+                   "VA", "WV", "AL", "KY", "MS", "TN",
+                   "AR", "LA", "OK", "TX") ~ "South",
+
+      State %in% c("AK", "AZ", "CO", "ID", "MT", "NV", "NM",
+                   "UT", "WY", "CA", "OR", "WA") ~ "West",
+
+      TRUE ~ NA_character_
+    )
+  )
+```
+
+### Summarizing Projects by Region
+
+Next we added up the projects in each region and counted the states in each region.
+We counted the states because regions have different numbers of states, which matters when comparing totals.
+We sorted the table from most to fewest projects with `arrange()`.
+
+```{r}
+region_summary <- region_data |>
+  group_by(region) |>
+  summarize(
+    total_projects = sum(n_project, na.rm = TRUE),
+    number_of_states = n_distinct(State)
+  ) |>
+  arrange(desc(total_projects))
+
+region_summary
+```
+
+## Row
+
+### Projects by Region
+
+We grouped the states by U.S.
+Census Region and calculated the total number of landfill gas energy projects in each region.
+We used a bar chart to compare the total project counts across the four regions and identify which region had the highest number of projects.
+
+```{r}
+ggplot(region_summary,
+       aes(x = region, y = total_projects, fill = region)) +
+  geom_col() +
+  labs(
+    title = "Total Number of Landfill Gas Energy Projects by Region",
+    x = "U.S. Census Region",
+    y = "Total Number of Landfill Gas Energy Projects",
+    fill = "Region"
+  )
+```
+
+### What This Tells Us
+
+```{r}
+top_region <- region_summary |>
+  head(1)
+```
+
+The `r top_region$region` region has the most projects (`r top_region$total_projects`), so regions do differ in how many landfill gas energy projects they have.
+Because regions contain different numbers of states, the totals should be compared with some care.
+
+# Coding Notes
+
+## Row
+
+## \### Tools Used
+
+-   Our group primarily used R and RStudio, along with functions and techniques introduced in INFO 201, to clean, combine, analyze, and visualize our datasets. We used functions such as filter(), select(), mutate(), group_by(), summarize(), distinct(), and inner_join() to prepare our data and answer our research questions.
+
+Intermediate and Novel Tools
+
+-case_when() – Conditional Transformation: We used case_when() to assign each state to one of the four U.S. Census Regions (Northeast, Midwest, South, and West). This transformation was necessary because the original dataset did not include a region variable. Without it, we would have had to manually separate states into different groups or create a separate lookup table and join it to our dataset.
+
+-cor() – Summary Statistics: We used cor() to calculate the Pearson correlation coefficient between the number of landfill gas energy projects and total electricity generation. A scatterplot can show the overall pattern, but it does not provide a numerical measurement of the strength and direction of the linear relationship. The correlation coefficient allowed us to quantify this association.
+
+
+## \### Tools Not Covered in Class
+- gsub() – String Replacement: We used gsub() to remove commas from the EIA electricity generation values before converting them into numeric values. Since the commas caused R to read the values as text, this step was necessary for mathematical calculations and visualizations. We learned how to use this function by consulting R documentation and searching for solutions to data-cleaning problems.
+
+- geom_smooth() – Linear Trend Line: We used geom_smooth() with method = "lm" to add a linear trend line to our scatterplot. This helped us visualize the overall direction of the relationship between the two variables. We learned how to customize this function by consulting the ggplot2 documentation and reviewing examples.
+
+- geom_text_repel() – Non-overlapping Labels: We used geom_text_repel() from the ggrepel package to display state abbreviations without excessive label overlap. The regular text-labeling approach did not clearly display states in crowded areas, so we used this function to improve readability. We learned how to use it through the ggrepel documentation and package examples.
+
+- Quarto Inline R Code (r): We used inline R code, such as `r round(cor_value, 2)`, to automatically display calculated values in our written report. This allowed our report to update numerical results directly from the code instead of requiring us to type the results manually. We learned this technique through Quarto documentation and examples.
+
+### AI Use Statement
+
+We used ChatGPT for grammar editing and to find the `gsub()` line that removes commas from the EIA generation values.
+We checked the code and results ourselves, and all analysis choices and conclusions are our own.
+
+### Group Overview
+
+Our group is interested in exploring how landfill gas can be used as a renewable energy source and whether states with more landfill gas energy projects tend to generate more electricity.
+Through this project, we hope to better understand the relationship between waste management, renewable energy, and environmental sustainability.
+Our group is in the **lab section AF (Wed 10:30-11:20 AM, DEM 124)**, taught by **Tamara Luu**.
+
+# Conclusion
+
+## Row
+
+### Major Takeaways
+
+First, we found a moderately strong positive linear association between the number of landfill gas energy projects and total electricity generation across the 48 states in our joined dataset. The Pearson correlation coefficient was approximately 0.63, indicating that states with more landfill gas energy projects tend to have higher overall electricity generation. However, this does not mean that landfill gas projects directly cause higher electricity generation. The EIA data measure electricity generated from all energy sources, not just landfill gas. Second, California had the highest number of landfill gas energy projects, with 53 projects. Alaska and Arizona had the lowest counts, with one project each in our joined dataset. This shows that landfill gas energy projects are not evenly distributed across states. Some states have substantially more recorded projects than others. Third, the South had the highest total number of landfill gas energy projects, with 201 projects across 16 states. The Midwest ranked second with 163 projects across 12 states, followed by the Northeast with 93 projects across 9 states. The West had the lowest total, with 82 projects across 11 states. These results suggest that landfill gas energy projects are more concentrated in some regions than others, with the South having the largest number of recorded projects. Overall, our findings show that landfill gas energy projects vary across both states and regions. Although states with more projects tend to generate more electricity overall, the relationship is not necessarily direct because total electricity generation includes many different energy sources.
+
+### Bias of research result
+
+Our analysis has some limitations.
+The final dataset includes only 48 states because Hawaii and Wyoming do not Our analysis has some limitations.
+The final dataset includes only 48 states because Hawaii and Wyoming do not have matching EPA records.
+Also, the EPA dataset includes different types of landfill gas projects, not just electricity projects.
+The EIA data includes electricity from all energy sources, so we cannot tell how much electricity comes directly from landfill gas.
+These limitations may affect our results.
+
+### Future Directions
+
+For future research, we would like to use more complete data that include all states and focus specifically on electricity generated by landfill gas projects. This would help us better understand the actual contribution of these projects to the U.S. energy supply instead of comparing project counts with total electricity generation from all sources. We could also examine changes in project numbers and electricity generation over multiple years to identify trends in landfill gas energy development. Additionally, including factors such as population, industrial activity, and regional characteristics could help explain why some states and regions have more projects than others.
+
+# Group Information
+
+## Row
+
+### Group Overview
+
+Our group is interested in exploring how landfill gas can be used as a renewable energy source and whether states with more landfill gas energy projects tend to generate more electricity.
+Through this project, we hope to better understand the relationship between waste management, renewable energy, and environmental sustainability.
+Our group is in the **lab section AF (Wed 10:30-11:20 PM, DEM 124)**, taught by **Tamara Luu**.
+
+## Row
+
+### Feier Yang
+
+Feier Yang (Undergraduate Student, University of Washington; fyang5\@uw.edu) is interested in exploring how landfill gas energy projects can help reduce waste and support renewable energy production.
+Feier is also interested in learning how informatics and data analysis can be used to understand environmental issues and support better decision-making.
+
+### Sophie Jung
+
+Sophie Jung (Undergraduate Student, University of Washington; soyulj\@uw.edu) is interested in understanding how waste management projects can contribute to sustainable energy production.
+Sophie is also interested in how data and technology can be applied to real-world problems and inform future career opportunities.
+
+### Xiwen Zhang
+
+Xiwen Zhang (Undergraduate Student, University of Washington; xiwenz6\@uw.edu) is interested in learning how we can make better use of the waste we produce in our daily lives and turn it into useful resources, such as renewable energy.
+Xiwen is also interested in using data analysis to understand environmental topics.
